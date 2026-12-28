@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Sleep Paralism / Sleeparallelism — 3D Action-RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    :root {
+      --bg-midnight: #050a12;
+      --panel-bg: rgba(8, 17, 29, 0.84);
+      --border-glow: rgba(45, 212, 191, 0.35);
+      --accent-teal: #2dd4bf;
+      --accent-gold: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-midnight);
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glow);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .rainbow-border {
+      background: linear-gradient(90deg, #2dd4bf, #38bdf8, #a78bfa, #f472b6, #fbbf24, #2dd4bf);
+      background-size: 300% 100%;
+      animation: rainbowShift 8s linear infinite;
+    }
+
+    @keyframes rainbowShift {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 300% 50%; }
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(45, 212, 191, 0.45);
+      border-radius: 9999px;
+    }
+
+    .toast-enter {
+      animation: toastSlide 0.25s ease-out forwards;
+    }
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translateY(10px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .modal-backdrop {
+      background: rgba(2, 6, 14, 0.82);
+      backdrop-filter: blur(8px);
+    }
+
+    /* Mobile touch controls */
+    .touch-btn {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(45, 212, 191, 0.4);
+      color: #e2e8f0;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      touch-action: none;
+    }
+    .touch-btn:active {
+      background: rgba(45, 212, 191, 0.35);
+      transform: scale(0.94);
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Fallback Banner if Three.js fails -->
+  <div id="webgl-fallback" class="hidden fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-950 text-center">
+    <div class="glass-panel max-w-lg rounded-2xl p-6">
+      <h2 class="text-xl font-bold text-rose-400 mb-2">3D WebGL Context Unavailable</h2>
+      <p class="text-sm text-slate-300">Your browser could not initialize WebGL or Three.js. Please enable hardware acceleration or reload.</p>
+    </div>
+  </div>
+
+  <!-- Top HUD Bar -->
+  <header id="hud-top" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none flex flex-wrap items-start justify-between gap-2">
+    <!-- Player Vitals -->
+    <div class="glass-panel rounded-2xl p-2.5 sm:p-3 w-full sm:w-80 pointer-events-auto">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="hud-class-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-500/20 text-teal-300 border border-teal-400/40 truncate">Sleeper Scholar</span>
+          <span id="hud-name" class="text-xs sm:text-sm font-bold text-white truncate">Nigguh (Sleeper)</span>
+        </div>
+        <span id="hud-level" class="text-xs font-extrabold text-amber-300 shrink-0">Lv.1</span>
+      </div>
+
+      <!-- HP -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[10px] text-slate-300 mb-0.5">
+          <span>HP</span>
+          <span id="hud-hp-text">120 / 120</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-900 overflow-hidden border border-white/10">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-500 to-red-400 transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- Sanity / Sleep -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[10px] text-slate-300 mb-0.5">
+          <span>Sanity / Sleep</span>
+          <span id="hud-sanity-text">100 / 100</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-900 overflow-hidden border border-white/10">
+          <div id="hud-sanity-bar" class="h-full bg-gradient-to-r from-teal-400 to-cyan-300 transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- Stamina & XP -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <div class="flex justify-between text-[9px] text-slate-400 mb-0.5">
+            <span>Stamina</span>
+            <span id="hud-stam-text">100</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+            <div id="hud-stam-bar" class="h-full bg-amber-400 transition-all duration-100" style="width:100%"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-[9px] text-slate-400 mb-0.5">
+            <span>XP</span>
+            <span id="hud-xp-text">0/100</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+            <div id="hud-xp-bar" class="h-full bg-violet-400 transition-all duration-200" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Clock & Boss Bar -->
+    <div class="flex flex-col items-center gap-2 pointer-events-auto mx-auto sm:mx-0">
+      <div class="glass-panel rounded-full px-4 py-1.5 flex items-center gap-3">
+        <span class="text-[10px] uppercase tracking-widest text-teal-300 font-bold">Dream Clock</span>
+        <span id="hud-clock" class="text-sm font-black text-amber-300 tabular-nums">12:00 AM</span>
+        <span id="hud-mode-pill" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200 border border-indigo-400/30 font-semibold">Action RPG</span>
+      </div>
+
+      <!-- Boss Bar (shown when boss active or near) -->
+      <div id="hud-boss-box" class="hidden glass-panel rounded-xl px-3.5 py-2 w-72 sm:w-96 border-rose-500/50">
+        <div class="flex justify-between items-center text-xs font-bold mb-1">
+          <span class="text-rose-300">BOSS: Curse of 12:00 AM — Abyssal Insomnia</span>
+          <span id="hud-boss-hp-text" class="text-rose-200 tabular-nums">600/600</span>
+        </div>
+        <div class="h-2.5 rounded-full bg-slate-950 overflow-hidden border border-rose-500/40">
+          <div id="hud-boss-hp-bar" class="h-full bg-gradient-to-r from-rose-600 via-fuchsia-500 to-amber-400 transition-all duration-150" style="width:100%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Mini-Map & Quick Actions -->
+    <div class="flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="glass-panel rounded-2xl p-2 flex items-center gap-2">
+        <canvas id="minimap-canvas" width="112" height="112" class="rounded-xl bg-slate-950/90 border border-teal-400/30"></canvas>
+        <div class="flex flex-col gap-1 text-[10px]">
+          <button onclick="toggleModal('inventory')" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-teal-500/25 border border-white/10 text-left font-semibold">Bag [I]</button>
+          <button onclick="toggleModal('skills')" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-violet-500/25 border border-white/10 text-left font-semibold">Skills [K]</button>
+          <button onclick="toggleModal('quests')" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-amber-500/25 border border-white/10 text-left font-semibold">Quests [J]</button>
+          <button onclick="toggleModal('rig')" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-cyan-500/25 border border-white/10 text-left font-semibold">Rig Lab [R]</button>
+          <button onclick="toggleModal('story')" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-rose-500/25 border border-white/10 text-left font-semibold">Lore [L]</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Quest Tracker & Interaction Prompt -->
+  <div id="hud-side" class="hidden fixed left-2 sm:left-3 top-44 sm:top-36 z-20 flex flex-col gap-2 pointer-events-none max-w-[260px]">
+    <div class="glass-panel rounded-xl p-2.5 text-xs">
+      <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold mb-1">Active Main Quest</div>
+      <div id="tracker-main-title" class="font-bold text-white leading-snug">Survive the Midnight Sleeparallelism</div>
+      <div id="tracker-main-sub" class="text-[11px] text-teal-200 mt-0.5">Defeat Sea, Land & Air Horrors (0/3)</div>
+    </div>
+    <div id="interact-prompt" class="hidden glass-panel rounded-xl px-3 py-2 text-xs font-bold text-amber-200 border-amber-400/60">
+      Press <span class="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300">E</span> to interact
+    </div>
+  </div>
+
+  <!-- Bottom Action Bar -->
+  <footer id="hud-bottom" class="hidden fixed bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-2 pointer-events-auto max-w-full">
+    <button onclick="game.switchCamera()" class="glass-panel px-3 py-2 rounded-xl text-xs font-bold hover:border-teal-300 transition">Cam [V]</button>
+    <button onclick="game.performAttack('light')" class="glass-panel px-3 py-2 rounded-xl text-xs font-bold text-teal-300 hover:bg-teal-500/20 transition">Slash [LMB/F]</button>
+    <button onclick="game.performDodge()" class="glass-panel px-3 py-2 rounded-xl text-xs font-bold text-sky-300 hover:bg-sky-500/20 transition">Dodge [C]</button>
+    <button onclick="game.useJusticeSkill()" class="glass-panel px-3 py-2 rounded-xl text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition">Sword of Justice [Q]</button>
+    <button onclick="game.toggleCombatMode()" class="glass-panel px-3 py-2 rounded-xl text-xs font-bold text-violet-300 hover:bg-violet-500/20 transition">Turn-Based [T]</button>
+    <button onclick="game.saveGame(true)" class="glass-panel px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition">Save</button>
+    <button onclick="toggleAudioMute()" id="btn-audio" class="glass-panel px-3 py-2 rounded-xl text-xs font-bold text-slate-200 hover:bg-white/10 transition">SFX: ON</button>
+  </footer>
+
+  <!-- Mobile Touch Controls -->
+  <div id="touch-controls" class="hidden fixed bottom-16 left-3 right-3 z-20 flex justify-between items-end pointer-events-none sm:hidden">
+    <div class="grid grid-cols-3 gap-1.5 pointer-events-auto">
+      <div></div>
+      <button class="touch-btn w-11 h-11" data-key="KeyW">▲</button>
+      <div></div>
+      <button class="touch-btn w-11 h-11" data-key="KeyA">◀</button>
+      <button class="touch-btn w-11 h-11" data-key="KeyS">▼</button>
+      <button class="touch-btn w-11 h-11" data-key="KeyD">▶</button>
+    </div>
+    <div class="flex gap-2 pointer-events-auto">
+      <button class="touch-btn w-12 h-12 text-xs" onclick="game.performAttack('light')">ATK</button>
+      <button class="touch-btn w-12 h-12 text-xs" onclick="game.useJusticeSkill()">Q</button>
+      <button class="touch-btn w-12 h-12 text-xs" onclick="game.interact()">E</button>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed bottom-20 right-3 z-40 flex flex-col gap-2 pointer-events-none max-w-xs"></div>
+
+  <!-- Turn-Based Dream Clash Overlay -->
+  <div id="turn-battle-modal" class="hidden fixed inset-0 z-30 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-xl w-full p-5 border-violet-400/50">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <span class="text-[10px] uppercase tracking-widest text-violet-300 font-bold">Turn-Based Dream Clash</span>
+          <h3 id="tb-enemy-name" class="text-lg font-extrabold text-white">Sea Maw Horror</h3>
+        </div>
+        <button onclick="game.fleeTurnBattle()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">Flee</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <div class="rounded-xl bg-slate-900/80 p-3 border border-teal-400/30">
+          <div class="text-xs font-bold text-teal-300">Nigguh + Elixworfton</div>
+          <div id="tb-player-hp" class="text-sm font-extrabold text-white mt-1">HP: 120/120</div>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 p-3 border border-rose-400/30">
+          <div class="text-xs font-bold text-rose-300">Nightmare Entity</div>
+          <div id="tb-enemy-hp" class="text-sm font-extrabold text-white mt-1">HP: 140/140</div>
+        </div>
+      </div>
+      <div id="tb-log" class="rounded-xl bg-slate-950/90 p-3 h-28 overflow-y-auto custom-scroll text-xs text-slate-300 mb-4 space-y-1"></div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button onclick="game.tbAction('strike')" class="py-2.5 rounded-xl bg-teal-500/20 hover:bg-teal-500/35 border border-teal-400/50 text-xs font-bold text-teal-200">Bookmark Strike</button>
+        <button onclick="game.tbAction('justice')" class="py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-xs font-bold text-amber-200">Elixworfton Justice</button>
+        <button onclick="game.tbAction('guard')" class="py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-xs font-bold text-sky-200">Lucid Guard</button>
+        <button onclick="game.tbAction('milk')" class="py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-xs font-bold text-emerald-200">Warm Milk</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialogue Modal -->
+  <div id="dialogue-modal" class="hidden fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 pointer-events-none">
+    <div class="glass-panel rounded-2xl max-w-2xl w-full p-4 sm:p-5 pointer-events-auto border-amber-400/50">
+      <div class="flex items-center justify-between mb-1.5">
+        <span id="dlg-speaker" class="text-sm font-extrabold text-amber-300">Elixworfton, Camelot of Justice</span>
+        <button onclick="closeDialogue()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold">Close [ESC]</button>
+      </div>
+      <p id="dlg-text" class="text-sm text-slate-100 leading-relaxed mb-3"></p>
+      <div id="dlg-choices" class="flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Generic Menu Modals (Inventory, Skills, Quests, Rig Lab, Story) -->
+  <div id="menu-modal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-3 sm:p-6">
+    <div class="glass-panel rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden border-teal-400/40">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
+        <div class="flex flex-wrap gap-1.5" id="modal-tabs">
+          <button data-tab="inventory" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-500/25 text-teal-200 border border-teal-400/40">Inventory & Gear</button>
+          <button data-tab="skills" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300">Skill Tree</button>
+          <button data-tab="quests" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300">Quests</button>
+          <button data-tab="rig" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300">3D Rig & Anatomy</button>
+          <button data-tab="story" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300">Chapter 17 Lore</button>
+        </div>
+        <button onclick="closeModal()" class="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-xs font-bold text-rose-200">Resume [ESC]</button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto custom-scroll flex-1 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Opening Title & Story Overlay -->
+  <div id="title-overlay" class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+    <div class="glass-panel rounded-3xl max-w-4xl w-full p-5 sm:p-8 border-teal-400/50 my-auto">
+      <div class="h-1.5 w-full rounded-full rainbow-border mb-5"></div>
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-4">
+        <div>
+          <div class="text-xs uppercase tracking-[0.22em] text-teal-300 font-bold">March 6, 2017 • Chapter 17 • By Nickelbatch Horje</div>
+          <h1 class="text-2xl sm:text-4xl font-black text-white mt-1">The Sleep Paralism / Sleeparallelism</h1>
+          <p class="text-xs sm:text-sm text-slate-300 mt-1">High Coast Village 3D Action-RPG • Defeat Sea, Land &amp; Air Horrors before 9:30 AM Dawn</p>
+        </div>
+        <div class="text-left md:text-right shrink-0">
+          <div class="text-[11px] text-amber-300 font-bold">Savior Ally: Elixworfton</div>
+          <div class="text-[11px] text-slate-400">Sword of Justice • 8-Part Rigged 3D</div>
+        </div>
+      </div>
+
+      <!-- Class & Name Selection -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        <button type="button" data-class="scholar" class="class-card text-left p-3.5 rounded-2xl bg-slate-900/90 border-2 border-teal-400 transition">
+          <div class="text-xs font-extrabold text-teal-300 uppercase">Sleeper Scholar</div>
+          <div class="text-[11px] text-slate-300 mt-1">Balanced Sanity &amp; XP. Bookmark Blade combo + lucid recovery.</div>
+        </button>
+        <button type="button" data-class="vanguard" class="class-card text-left p-3.5 rounded-2xl bg-slate-900/70 border border-white/15 hover:border-amber-400/60 transition">
+          <div class="text-xs font-extrabold text-amber-300 uppercase">Camelot Vanguard</div>
+          <div class="text-[11px] text-slate-300 mt-1">High HP, DEF &amp; Sword of Justice cooldown reduction.</div>
+        </button>
+        <button type="button" data-class="weaver" class="class-card text-left p-3.5 rounded-2xl bg-slate-900/70 border border-white/15 hover:border-violet-400/60 transition">
+          <div class="text-xs font-extrabold text-violet-300 uppercase">Lucid Weaver</div>
+          <div class="text-[11px] text-slate-300 mt-1">High SPD &amp; ATK. Dominates Turn-Based Dream Clash.</div>
+        </button>
+      </div>
+
+      <!-- Chapter 17 Excerpt -->
+      <div class="rounded-2xl bg-slate-950/80 border border-white/10 p-4 mb-5 max-h-44 overflow-y-auto custom-scroll text-xs sm:text-sm text-slate-200 leading-relaxed space-y-2">
+        <p><strong class="text-teal-300">Story Excerpt:</strong> At 12:00 AM midnight, sleep deprivation triggers <em>Sleeparallelism</em>—neurons react with nightmare curses across sea, land, and air. Trapped in the High Coast Village after less than 6 hours of sleep, Nigguh faces devouring monsters until the legendary Camelot <strong>Elixworfton</strong> arrives with the <em>Sword of Justice</em>.</p>
+        <p><strong class="text-amber-300">Moral Lesson:</strong> Sleep early, don't hesitate the time. If sleep deprivation hits 12:00 AM, negative curses can overwhelm your mind—hold fast to hope and wake by 9:30 AM.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-xs text-slate-300">
+          <label for="player-name-input" class="font-semibold">Protagonist:</label>
+          <input id="player-name-input" type="text" value="Nigguh (Sleeper)" maxlength="24" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-teal-400/40 text-white focus:outline-none" />
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="game.loadSaveAndStart()" id="btn-continue" class="hidden px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/40 text-xs font-extrabold text-amber-300">Continue Save</button>
+          <button onclick="game.startNewGame()" class="px-6 py-2.5 rounded-xl rainbow-border text-slate-950 font-black text-sm shadow-lg hover:brightness-110 transition">Enter Midnight Dream</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Procedural Web Audio Synthesizer (Zero external sound URLs)
+     */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+      ensure() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+      playTone(freq, duration = 0.14, type = 'sine', gainVal = 0.08, slideTo = null) {
+        if (this.muted) return;
+        this.ensure();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (_) {}
+      }
+      footstep(surface = 'stone') {
+        if (surface === 'water') this.playTone(190, 0.09, 'triangle', 0.05, 110);
+        else if (surface === 'cliff') this.playTone(130, 0.07, 'square', 0.03, 75);
+        else this.playTone(155, 0.06, 'sine', 0.05, 85);
+      }
+      slash() { this.playTone(420, 0.14, 'sawtooth', 0.06, 130); }
+      justice() { this.playTone(580, 0.45, 'triangle', 0.11, 880); }
+      hit() { this.playTone(120, 0.16, 'square', 0.07, 52); }
+      pickup() { this.playTone(660, 0.18, 'sine', 0.08, 990); }
+    }
+
+    const sfx = new SoundEngine();
+    function toggleAudioMute() {
+      sfx.muted = !sfx.muted;
+      const btn = document.getElementById('btn-audio');
+      if (btn) btn.textContent = sfx.muted ? 'SFX: OFF' : 'SFX: ON';
+    }
+
+    /**
+     * Rigged Articulated 3D Character Builder
+     * Implements all 8 requested anatomical rig sections with named bone groups
+     * and procedural animation hooks.
+     */
+    function buildArticulatedRig(options = {}) {
+      const {
+        skinColor = 0xd9a88f,
+        armorColor = 0x1e293b,
+        accentColor = 0x2dd4bf,
+        capeColor = 0x0f766e,
+        hasSword = false,
+        swordColor = 0xfbbf24,
+        isMonster = false
+      } = options;
+
+      const root = new THREE.Group(); // Hips / Pelvis root bone (Center of Mass & Root Motion)
+      const rig = {
+        hips: root,
+        spine: [],
+        neck: null,
+        head: null,
+        jaw: null,
+        leftEye: null,
+        rightEye: null,
+        leftShoulder: null,
+        rightShoulder: null,
+        leftUpperArm: null,
+        rightUpperArm: null,
+        leftUpperArmTwist: null,
+        rightUpperArmTwist: null,
+        leftForearm: null,
+        rightForearm: null,
+        leftForearmTwist: null,
+        rightForearmTwist: null,
+        leftHand: null,
+        rightHand: null,
+        leftThigh: null,
+        rightThigh: null,
+        leftShin: null,
+        rightShin: null,
+        leftFoot: null,
+        rightFoot: null,
+        leftToes: null,
+        rightToes: null,
+        weapon: null,
+        sssMeshes: []
+      };
+
+      const skinMat = new THREE.MeshStandardMaterial({
+        color: skinColor,
+        roughness: 0.65,
+        metalness: 0.05,
+        emissive: isMonster ? 0x3b0764 : 0x134e4a,
+        emissiveIntensity: isMonster ? 0.35 : 0.08
+      });
+      const sssMat = new THREE.MeshStandardMaterial({
+        color: skinColor,
+        roughness: 0.45,
+        emissive: isMonster ? 0xe11d48 : 0xfb7185,
+        emissiveIntensity: 0.25
+      });
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: armorColor,
+        roughness: 0.35,
+        metalness: 0.65
+      });
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: accentColor,
+        roughness: 0.25,
+        metalness: 0.4,
+        emissive: accentColor,
+        emissiveIntensity: 0.25
+      });
+
+      // 3. Pelvis / Hips (Root Motion)
+      const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.26, 0.42), armorMat);
+      pelvisMesh.position.y = 1.02;
+      pelvisMesh.castShadow = true;
+      root.add(pelvisMesh);
+
+      // 2. Thorax, Ribcage & Abdomen (3-segment spine for breathing & lean)
+      let parentSpine = root;
+      const spineHeights = [0.28, 0.3, 0.32];
+      spineHeights.forEach((h, idx) => {
+        const seg = new THREE.Group();
+        seg.position.y = idx === 0 ? 1.16 : spineHeights[idx - 1];
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.66 + idx * 0.08, h, 0.4 + idx * 0.05),
+          idx === 2 ? accentMat : armorMat
+        );
+        mesh.position.y = h * 0.5;
+        mesh.castShadow = true;
+        seg.add(mesh);
+        parentSpine.add(seg);
+        rig.spine.push(seg);
+        parentSpine = seg;
+      });
+      const chest = parentSpine;
+
+      // Cape / Mantle for Camelot & Sleeper aesthetic
+      if (!isMonster) {
+        const cape = new THREE.Mesh(
+          new THREE.BoxGeometry(0.72, 1.15, 0.08),
+          new THREE.MeshStandardMaterial({ color: capeColor, roughness: 0.8, side: THREE.DoubleSide })
+        );
+        cape.position.set(0, 0.25, -0.28);
+        cape.rotation.x = 0.14;
+        chest.add(cape);
+      }
+
+      // 1. Neck & Clavicles (Auto-Lift)
+      const neck = new THREE.Group();
+      neck.position.set(0, 0.34, 0);
+      const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.18, 10), skinMat);
+      neckMesh.position.y = 0.09;
+      neck.add(neckMesh);
+      chest.add(neck);
+      rig.neck = neck;
+
+      // Head, Cranium & Facial Rig (Jaw, LeftEye, RightEye, SSS Nose/Ears)
+      const head = new THREE.Group();
+      head.position.set(0, 0.2, 0);
+      const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), skinMat);
+      cranium.position.y = 0.22;
+      cranium.castShadow = true;
+      head.add(cranium);
+
+      const jaw = new THREE.Group();
+      jaw.position.set(0, 0.14, 0.04);
+      const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.26), skinMat);
+      jawMesh.position.set(0, -0.05, 0.04);
+      jaw.add(jawMesh);
+      head.add(jaw);
+      rig.jaw = jaw;
+
+      const eyeGeo = new THREE.SphereGeometry(0.045, 10, 10);
+      const eyeMat = new THREE.MeshStandardMaterial({
+        color: isMonster ? 0xff2a55 : 0x38bdf8,
+        emissive: isMonster ? 0xff0033 : 0x2dd4bf,
+        emissiveIntensity: 0.9
+      });
+      const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+      leftEye.position.set(-0.1, 0.25, 0.24);
+      const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+      rightEye.position.set(0.1, 0.25, 0.24);
+      head.add(leftEye, rightEye);
+      rig.leftEye = leftEye;
+      rig.rightEye = rightEye;
+
+      // SSS Nose & Ears
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 8), sssMat);
+      nose.rotation.x = Math.PI * 0.45;
+      nose.position.set(0, 0.21, 0.29);
+      const leftEar = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), sssMat);
+      leftEar.scale.set(0.5, 1, 0.8);
+      leftEar.position.set(-0.28, 0.22, 0);
+      const rightEar = leftEar.clone();
+      rightEar.position.x = 0.28;
+      head.add(nose, leftEar, rightEar);
+      rig.sssMeshes.push(nose, leftEar, rightEar);
+
+      neck.add(head);
+      rig.head = head;
+
+      // Arms + Twist Bones + Hands & Phalanges
+      const buildArm = (side) => {
+        const s = side === 'left' ? -1 : 1;
+        const clavicle = new THREE.Group();
+        clavicle.position.set(s * 0.34, 0.26, 0);
+        const clavMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.16), armorMat);
+        clavMesh.position.x = s * 0.12;
+        clavicle.add(clavMesh);
+        chest.add(clavicle);
+
+        const upperArm = new THREE.Group();
+        upperArm.position.set(s * 0.22, -0.02, 0);
+        const upperTwist = new THREE.Group();
+        const uaMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.42, 10), skinMat);
+        uaMesh.position.y = -0.21;
+        uaMesh.castShadow = true;
+        upperTwist.add(uaMesh);
+        upperArm.add(upperTwist);
+        clavicle.add(upperArm);
+
+        const forearm = new THREE.Group();
+        forearm.position.set(0, -0.44, 0);
+        const foreTwist = new THREE.Group();
+        const faMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.38, 10), armorMat);
+        faMesh.position.y = -0.19;
+        faMesh.castShadow = true;
+        foreTwist.add(faMesh);
+        forearm.add(foreTwist);
+        upperArm.add(forearm);
+
+        const hand = new THREE.Group();
+        hand.position.set(0, -0.4, 0);
+        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.09), skinMat);
+        palm.position.y = -0.06;
+        hand.add(palm);
+
+        // 3 phalange-like finger clusters per hand (representing 15 phalanges total)
+        for (let f = -1; f <= 1; f++) {
+          const finger = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.11, 0.03), sssMat);
+          finger.position.set(f * 0.04, -0.16, 0.02);
+          hand.add(finger);
+        }
+        forearm.add(hand);
+
+        if (side === 'left') {
+          rig.leftShoulder = clavicle;
+          rig.leftUpperArm = upperArm;
+          rig.leftUpperArmTwist = upperTwist;
+          rig.leftForearm = forearm;
+          rig.leftForearmTwist = foreTwist;
+          rig.leftHand = hand;
+        } else {
+          rig.rightShoulder = clavicle;
+          rig.rightUpperArm = upperArm;
+          rig.rightUpperArmTwist = upperTwist;
+          rig.rightForearm = forearm;
+          rig.rightForearmTwist = foreTwist;
+          rig.rightHand = hand;
+        }
+      };
+      buildArm('left');
+      buildArm('right');
+
+      // Weapon on Right Hand
+      if (hasSword) {
+        const swordGroup = new THREE.Group();
+        swordGroup.position.set(0, -0.08, 0.06);
+        swordGroup.rotation.x = Math.PI * 0.45;
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 1.45, 0.025),
+          new THREE.MeshStandardMaterial({
+            color: swordColor,
+            emissive: swordColor,
+            emissiveIntensity: 0.45,
+            metalness: 0.85,
+            roughness: 0.15
+          })
+        );
+        blade.position.y = 0.78;
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.1), armorMat);
+        guard.position.y = 0.04;
+        swordGroup.add(blade, guard);
+        rig.rightHand.add(swordGroup);
+        rig.weapon = blade;
+      }
+
+      // Thighs, Knees & Shins + Ankles, Feet & Toes (Foot IK Ground Raycast)
+      const buildLeg = (side) => {
+        const s = side === 'left' ? -1 : 1;
+        const thigh = new THREE.Group();
+        thigh.position.set(s * 0.2, 0.94, 0);
+        const thMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.105, 0.46, 10), armorMat);
+        thMesh.position.y = -0.23;
+        thMesh.castShadow = true;
+        thigh.add(thMesh);
+        root.add(thigh);
+
+        const shin = new THREE.Group();
+        shin.position.set(0, -0.46, 0);
+        const shMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.44, 10), skinMat);
+        shMesh.position.y = -0.22;
+        shMesh.castShadow = true;
+        shin.add(shMesh);
+        thigh.add(shin);
+
+        const foot = new THREE.Group();
+        foot.position.set(0, -0.44, 0.04);
+        const footMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.28), armorMat);
+        footMesh.position.set(0, -0.04, 0.06);
+        foot.add(footMesh);
+
+        const toes = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.1), accentMat);
+        toes.position.set(0, -0.06, 0.23);
+        foot.add(toes);
+        shin.add(foot);
+
+        if (side === 'left') {
+          rig.leftThigh = thigh;
+          rig.leftShin = shin;
+          rig.leftFoot = foot;
+          rig.leftToes = toes;
+        } else {
+          rig.rightThigh = thigh;
+          rig.rightShin = shin;
+          rig.rightFoot = foot;
+          rig.rightToes = toes;
+        }
+      };
+      buildLeg('left');
+      buildLeg('right');
+
+      return rig;
+    }
+
+    function animateRig(rig, time, speedRatio, attackPhase = 0, isMonster = false) {
+      // 3-segment spine breathing & lean
+      const breath = Math.sin(time * (isMonster ? 4.2 : 2.6));
+      rig.spine.forEach((seg, i) => {
+        seg.rotation.x = breath * 0.035 * (i + 1) * 0.4 + speedRatio * 0.08;
+        seg.rotation.z = Math.sin(time * 1.4 + i) * 0.02;
+      });
+
+      // Jaw & SSS subtle pulse
+      if (rig.jaw) rig.jaw.rotation.x = Math.max(0, Math.sin(time * 2.2)) * (isMonster ? 0.28 : 0.08);
+      rig.sssMeshes.forEach((m) => {
+        if (m.material) m.material.emissiveIntensity = 0.2 + (Math.sin(time * 3.5) * 0.5 + 0.5) * 0.25;
+      });
+
+      // Walk/Run cycle with Knee Pole Vectors & Foot IK hinge limits
+      const stride = time * (isMonster ? 7.5 : 10.5) * Math.min(1.3, speedRatio);
+      const swing = Math.sin(stride) * 0.72 * speedRatio;
+      const kneeBend = Math.max(0, -Math.cos(stride)) * 0.85 * speedRatio;
+
+      rig.leftThigh.rotation.x = swing;
+      rig.rightThigh.rotation.x = -swing;
+      rig.leftShin.rotation.x = -kneeBend - 0.05;
+      rig.rightShin.rotation.x = -(Math.max(0, Math.cos(stride)) * 0.85 * speedRatio) - 0.05;
+
+      // Clavicle Auto-Lift & Twist anti-candy-wrapper
+      const lift = Math.abs(swing) * 0.22;
+      rig.leftShoulder.rotation.z = -lift;
+      rig.rightShoulder.rotation.z = lift;
+
+      rig.leftUpperArm.rotation.x = -swing * 0.75;
+      rig.rightUpperArm.rotation.x = swing * 0.75;
+      rig.leftUpperArmTwist.rotation.y = swing * 0.25;
+      rig.rightUpperArmTwist.rotation.y = -swing * 0.25;
+      rig.leftForearmTwist.rotation.y = -swing * 0.2;
+      rig.rightForearmTwist.rotation.y = swing * 0.2;
+
+      // Attack combo swing override
+      if (attackPhase > 0) {
+        const p = Math.sin(attackPhase * Math.PI);
+        rig.rightShoulder.rotation.z = 0.55 * p;
+        rig.rightUpperArm.rotation.x = -2.1 * p;
+        rig.rightForearm.rotation.x = -0.6 * p;
+        rig.spine[2].rotation.y = -0.45 * p;
+      } else {
+        rig.rightForearm.rotation.x = -0.35;
+        rig.leftForearm.rotation.x = -0.25;
+        rig.spine[2].rotation.y = 0;
+      }
+    }
+
+    /**
+     * Anatomy & Rig Inspector Data
+     */
+    const RIG_SECTIONS = [
+      { title: 'Head, Cranium & Facial Rig', tag: 'Head, Jaw, LeftEye, RightEye', desc: 'Separate Jaw bone for speech/nightmare roars, 52-blendshape concept for emotions, and Subsurface Scattering (SSS) on nose & ears so midnight lantern light glows through skin.' },
+      { title: '1. Neck & Clavicles', tag: 'Neck, LeftShoulder, RightShoulder', desc: 'Uses Clavicle Auto-Lift so shoulders naturally elevate when raising the Bookmark Blade or Sword of Justice.' },
+      { title: '2. Thorax, Ribcage & Abdomen', tag: 'Chest, UpperChest, Spine', desc: 'Bend and twist are split across three spine segments for realistic breathing idle, sprint lean, and sword-combo torque.' },
+      { title: '3. Pelvis / Hips', tag: 'Hips (Root Bone)', desc: 'Primary root bone carrying Center of Mass and Root Motion across the High Coast Village terrain.' },
+      { title: '4. Arms + Twist Bones', tag: 'UpperArmTwist, ForearmTwist', desc: 'Distributes wrist and shoulder rotation so arms never twist like a "candy wrapper" during parries or swings.' },
+      { title: '5. Hands & 15 Phalanges', tag: 'Hand + 3 bones/finger', desc: 'Enables weapon grip, lantern interaction, and future VR hand tracking fidelity.' },
+      { title: '6. Thighs, Knees & Shins', tag: 'UpperLeg, LowerLeg + Pole Vectors', desc: 'Knee Pole Vectors and hinge joint limits prevent knees from hyperextending backwards during ragdoll falls.' },
+      { title: '7. Ankles, Feet & Toes', tag: 'Foot, Toes + Foot IK Raycast', desc: 'Ground raycasting seats feet onto coastal stairs, cliffs, and shallow surf while triggering surface-specific footsteps SFX.' }
+    ];
+
+    const STORY_CHAPTERS = [
+      {
+        heading: 'Chapter 17 — The Sleep Paralism / Sleeparallelism (March 6, 2017)',
+        body: 'By Nickelbatch Horje. When a person named Nigguh sleeps at exact midnight (12:00 AM) with irregular or less than 6 hours of rest, neurons react with negative curse dreams across sea, land, and air.'
+      },
+      {
+        heading: 'High Coast Village & Elixworfton',
+        body: 'Trapped in a High Coast Village nightmare, Nigguh cannot wake between 6:00 AM and 9:00 AM until the legendary Camelot Elixworfton strikes down the devouring monster with the Sword of Justice.'
+      },
+      {
+        heading: 'Moral Lesson & 9:30 AM Awakening',
+        body: 'Sleep early and do not hesitate the time. Set healthy limits to prevent Sleeparallelism, hold fast to hope, and awaken at 9:30 AM.'
+      }
+    ];
+
+    /**
+     * Main 3D Action-RPG Game Controller
+     */
+    class SleeparallelismGame {
+      constructor() {
+        this.selectedClass = 'scholar';
+        this.cameraMode = 'third'; // 'third' | 'first'
+        this.combatMode = 'action'; // 'action' | 'turn'
+        this.paused = true;
+        this.activeModal = 'inventory';
+        this.clockMinutes = 0; // 0 = 12:00 AM, 570 = 9:30 AM
+        this.time = 0;
+        this.attackTimer = 0;
+        this.dodgeTimer = 0;
+        this.justiceCooldown = 0;
+        this.stepAccum = 0;
+
+        this.player = {
+          name: 'Nigguh (Sleeper)',
+          classId: 'scholar',
+          level: 1,
+          xp: 0,
+          xpNext: 100,
+          skillPoints: 2,
+          hp: 120,
+          maxHp: 120,
+          sanity: 100,
+          maxSanity: 100,
+          stamina: 100,
+          maxStamina: 100,
+          baseAtk: 24,
+          baseDef: 10,
+          baseSpd: 7.5,
+          pos: new THREE.Vector3(0, 0, 14),
+          yaw: 0,
+          vy: 0,
+          grounded: true,
+          skills: { resolve: 0, valor: 0, mastery: 0 },
+          equippedWeapon: 'bookmark',
+          equippedRelic: 'clock_charm',
+          inventory: [
+            { id: 'bookmark', name: "Scholar's Bookmark Blade", type: 'weapon', atk: 10, desc: 'Cuts through midnight illusions.' },
+            { id: 'justice_blade', name: 'Sword of Justice (Relic)', type: 'weapon', atk: 24, desc: "Elixworfton's radiant blade." },
+            { id: 'clock_charm', name: '6-Hour Anchor Charm', type: 'relic', def: 6, desc: 'Slows sanity drain near 12:00 AM.' },
+            { id: 'milk', name: 'Warm Milk', type: 'consumable', qty: 3, heal: 45, sanity: 20, desc: 'Restores HP & calms neurons.' },
+            { id: 'tea', name: 'Dawn Tea', type: 'consumable', qty: 2, heal: 25, sanity: 40, desc: 'Prepares your mind for 9:30 AM.' }
+          ]
+        };
+
+        this.quests = [
+          { id: 'main', title: 'Survive the Midnight Sleeparallelism', type: 'Main', progress: 0, target: 3, done: false, desc: 'Defeat Sea, Land & Air Horrors, then vanquish the Curse of 12:00 AM Boss.' },
+          { id: 'lanterns', title: 'Collect 3 Dawn Lanterns', type: 'Side', progress: 0, target: 3, done: false, desc: 'Light the coastal beacons to push back midnight.' },
+          { id: 'ally', title: "Aid Elixworfton's Blade of Justice", type: 'Side', progress: 0, target: 1, done: false, desc: 'Speak with Elixworfton and unleash Q in battle.' }
+        ];
+
+        this.keys = {};
+        this.orbit = { yaw: 0, pitch: 0.34, distance: 8.5, dragging: false, lastX: 0, lastY: 0 };
+        this.enemies = [];
+        this.lanterns = [];
+        this.npcs = [];
+        this.particles = [];
+        this.turnBattle = null;
+        this.nearInteractable = null;
+
+        this.initThree();
+        this.buildWorld();
+        this.bindEvents();
+        this.checkSavedGameBadge();
+        this.animate();
+      }
+
+      initThree() {
+        const canvas = document.getElementById('game-canvas');
+        if (!window.THREE) {
+          document.getElementById('webgl-fallback').classList.remove('hidden');
+          return;
+        }
+        try {
+          this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        } catch (_) {
+          document.getElementById('webgl-fallback').classList.remove('hidden');
+          return;
+        }
+
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x050d1a);
+        this.scene.fog = new THREE.FogExp2(0x071526, 0.014);
+
+        this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 260);
+        this.resize();
+
+        // Lighting (shifts from Midnight Teal/Violet to 9:30 AM Dawn Gold)
+        this.hemiLight = new THREE.HemisphereLight(0x38bdf8, 0x0f172a, 0.75);
+        this.scene.add(this.hemiLight);
+
+        this.dirLight = new THREE.DirectionalLight(0xa5f3fc, 1.35);
+        this.dirLight.position.set(28, 42, 22);
+        this.dirLight.castShadow = true;
+        this.dirLight.shadow.mapSize.set(1024, 1024);
+        this.scene.add(this.dirLight);
+      }
+
+      terrainHeight(x, z) {
+        // High Coast Village bowl + gentle coastal ridges
+        const r = Math.hypot(x, z);
+        const rim = Math.max(0, (r - 26) * 0.14);
+        const wave = Math.sin(x * 0.09) * Math.cos(z * 0.09) * 0.9;
+        return Math.max(-1.2, wave + rim * 0.35);
+      }
+
+      buildWorld() {
+        // Coastal Cliff Terrain
+        const groundGeo = new THREE.PlaneGeometry(170, 170, 64, 64);
+        groundGeo.rotateX(-Math.PI / 2);
+        const pos = groundGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          pos.setY(i, this.terrainHeight(x, z));
+        }
+        groundGeo.computeVertexNormals();
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x132638, roughness: 0.9, metalness: 0.05 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.receiveShadow = true;
+        this.scene.add(ground);
+
+        // Glowing Midnight Ocean Ring
+        const oceanGeo = new THREE.RingGeometry(48, 145, 64);
+        oceanGeo.rotateX(-Math.PI / 2);
+        this.oceanMat = new THREE.MeshStandardMaterial({
+          color: 0x0891b2,
+          emissive: 0x0f766e,
+          emissiveIntensity: 0.45,
+          roughness: 0.2,
+          metalness: 0.5,
+          transparent: true,
+          opacity: 0.82
+        });
+        const ocean = new THREE.Mesh(oceanGeo, this.oceanMat);
+        ocean.position.y = -0.6;
+        this.scene.add(ocean);
+
+        // Stone Village Plaza Path
+        const plaza = new THREE.Mesh(
+          new THREE.CylinderGeometry(9, 9.6, 0.2, 24),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
+        );
+        plaza.position.set(0, 0.06, 0);
+        plaza.receiveShadow = true;
+        this.scene.add(plaza);
+
+        // Village Cottages & Sky Rifts
+        const cottageCoords = [
+          [-14, -10], [15, -9], [-18, 12], [19, 11]
+        ];
+        cottageCoords.forEach(([x, z], i) => {
+          const y = this.terrainHeight(x, z);
+          const house = new THREE.Group();
+          const walls = new THREE.Mesh(new THREE.BoxGeometry(5.5, 3.6, 4.5), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+          walls.position.y = 1.8;
+          walls.castShadow = true;
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.4, 4), new THREE.MeshStandardMaterial({ color: i % 2 ? 0x0f766e : 0x4338ca }));
+          roof.position.y = 4.7;
+          roof.rotation.y = Math.PI / 4;
+          house.add(walls, roof);
+          house.position.set(x, y, z);
+          this.scene.add(house);
+        });
+
+        // 3 Collect-able Dawn Lanterns (Side Quest)
+        const lanternSpots = [[-10, 4], [12, -16], [18, 4]];
+        lanternSpots.forEach(([x, z], idx) => {
+          const y = this.terrainHeight(x, z);
+          const g = new THREE.Group();
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 3.2, 8), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+          post.position.y = 1.6;
+          const orb = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.55, 0),
+            new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.9 })
+          );
+          orb.position.y = 3.5;
+          g.add(post, orb);
+          g.position.set(x, y, z);
+          this.scene.add(g);
+          this.lanterns.push({ id: idx, group: g, orb, collected: false });
+        });
+
+        // Player Character Rig (Nigguh / Sleeper)
+        this.playerRig = buildArticulatedRig({
+          skinColor: 0xd9a88f,
+          armorColor: 0x1e293b,
+          accentColor: 0x2dd4bf,
+          capeColor: 0x0d9488,
+          hasSword: true,
+          swordColor: 0x38bdf8
+        });
+        this.scene.add(this.playerRig.hips);
+
+        // NPCs: Elixworfton (Camelot Ally), Village Elder, Clockkeeper
+        const npcDefs = [
+          {
+            name: 'Elixworfton (Camelot of Justice)',
+            role: 'ally',
+            pos: [-4.5, 4],
+            armor: 0xf59e0b,
+            accent: 0xfef08a,
+            hasSword: true,
+            dialogue: 'I am Elixworfton. Do not let 12:00 AM sleep deprivation break your spirit! Defeat the Sea, Land, and Air horrors—and press Q to channel the Sword of Justice.'
+          },
+          {
+            name: 'Village Elder',
+            role: 'elder',
+            pos: [5.5, 3],
+            armor: 0x334155,
+            accent: 0xa78bfa,
+            hasSword: false,
+            dialogue: 'In High Coast Village, less than 6 hours of rest wakes the Sleeparallelism. Light the 3 Dawn Lanterns and keep your Sanity above zero.'
+          },
+          {
+            name: 'Clockkeeper (6:00–9:30 AM Anchor)',
+            role: 'clock',
+            pos: [0, -7],
+            armor: 0x0f766e,
+            accent: 0x2dd4bf,
+            hasSword: false,
+            dialogue: 'Every monster you defeat pulls the Dream Clock closer to 9:30 AM. Vanquish the Curse of 12:00 AM Boss to wake safely!'
+          }
+        ];
+
+        npcDefs.forEach((def) => {
+          const rig = buildArticulatedRig({
+            skinColor: 0xe5b89b,
+            armorColor: def.armor,
+            accentColor: def.accent,
+            capeColor: def.accent,
+            hasSword: def.hasSword,
+            swordColor: 0xfbbf24
+          });
+          const y = this.terrainHeight(def.pos[0], def.pos[1]);
+          rig.hips.position.set(def.pos[0], y, def.pos[1]);
+          this.scene.add(rig.hips);
+          this.npcs.push({ ...def, rig });
+        });
+
+        // Enemies: Sea Maw, Land Stalker, Sky Phantom, and Boss (Curse of 12:00 AM)
+        const enemyDefs = [
+          { name: 'Sea Maw Horror', kind: 'sea', pos: [-20, -18], hp: 120, atk: 14, xp: 55, scale: 1.25, color: 0x0284c7 },
+          { name: 'Land Stalker', kind: 'land', pos: [22, -14], hp: 110, atk: 13, xp: 50, scale: 1.15, color: 0x7c3aed },
+          { name: 'Sky Phantom', kind: 'air', pos: [0, -28], hp: 105, atk: 15, xp: 60, scale: 1.2, yOffset: 3.2, color: 0xe11d48 },
+          { name: 'Curse of 12:00 AM — Abyssal Insomnia', kind: 'boss', pos: [0, -38], hp: 600, atk: 24, xp: 250, scale: 2.15, isBoss: true, color: 0xbe123c }
+        ];
+
+        enemyDefs.forEach((ed) => {
+          const rig = buildArticulatedRig({
+            skinColor: 0x311042,
+            armorColor: ed.color,
+            accentColor: 0xf43f5e,
+            isMonster: true
+          });
+          rig.hips.scale.setScalar(ed.scale);
+          const y = this.terrainHeight(ed.pos[0], ed.pos[1]) + (ed.yOffset || 0);
+          rig.hips.position.set(ed.pos[0], y, ed.pos[1]);
+          this.scene.add(rig.hips);
+          this.enemies.push({
+            ...ed,
+            maxHp: ed.hp,
+            rig,
+            alive: true,
+            attackCooldown: 1.5,
+            attackAnim: 0
+          });
+        });
+      }
+
+      bindEvents() {
+        window.addEventListener('resize', () => this.resize());
+
+        document.querySelectorAll('.class-card').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.class-card').forEach((b) => b.classList.remove('border-2', 'border-teal-400', 'bg-slate-900/90'));
+            btn.classList.add('border-2', 'border-teal-400', 'bg-slate-900/90');
+            this.selectedClass = btn.dataset.class;
+          });
+        });
+
+        document.querySelectorAll('.modal-tab').forEach((tab) => {
+          tab.addEventListener('click', () => this.renderModalTab(tab.dataset.tab));
+        });
+
+        window.addEventListener('keydown', (e) => {
+          this.keys[e.code] = true;
+          if (e.code === 'Escape') {
+            closeDialogue();
+            closeModal();
+          }
+          if (this.paused) return;
+          if (e.code === 'KeyV') this.switchCamera();
+          if (e.code === 'KeyF') this.performAttack('light');
+          if (e.code === 'KeyC') this.performDodge();
+          if (e.code === 'KeyQ') this.useJusticeSkill();
+          if (e.code === 'KeyE') this.interact();
+          if (e.code === 'KeyT') this.toggleCombatMode();
+          if (e.code === 'KeyI') toggleModal('inventory');
+          if (e.code === 'KeyK') toggleModal('skills');
+          if (e.code === 'KeyJ') toggleModal('quests');
+          if (e.code === 'KeyR') toggleModal('rig');
+          if (e.code === 'KeyL') toggleModal('story');
+          if (e.code === 'Space' && this.player.grounded) {
+            this.player.vy = 8.2;
+            this.player.grounded = false;
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          this.keys[e.code] = false;
+        });
+
+        const canvas = document.getElementById('game-canvas');
+        canvas.addEventListener('mousedown', (e) => {
+          if (this.paused) return;
+          if (e.button === 0) {
+            this.orbit.dragging = true;
+            this.orbit.lastX = e.clientX;
+            this.orbit.lastY = e.clientY;
+            this.performAttack('light');
+          } else if (e.button === 2) {
+            this.orbit.dragging = true;
+            this.orbit.lastX = e.clientX;
+            this.orbit.lastY = e.clientY;
+          }
+        });
+        window.addEventListener('mouseup', () => { this.orbit.dragging = false; });
+        window.addEventListener('mousemove', (e) => {
+          if (!this.orbit.dragging || this.paused) return;
+          const dx = e.clientX - this.orbit.lastX;
+          const dy = e.clientY - this.orbit.lastY;
+          this.orbit.lastX = e.clientX;
+          this.orbit.lastY = e.clientY;
+          // Right-handed yaw: dragging right turns view right (negative yaw)
+          this.orbit.yaw -= dx * 0.0065;
+          // Dragging up tilts camera up (positive pitch)
+          this.orbit.pitch = Math.max(-0.35, Math.min(1.05, this.orbit.pitch - dy * 0.005));
+        });
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // Touch controls
+        document.querySelectorAll('.touch-btn[data-key]').forEach((btn) => {
+          const code = btn.dataset.key;
+          btn.addEventListener('touchstart', (e) => { e.preventDefault(); this.keys[code] = true; }, { passive: false });
+          btn.addEventListener('touchend', () => { this.keys[code] = false; });
+        });
+      }
+
+      resize() {
+        if (!this.renderer || !this.camera) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h);
+        const touch = document.getElementById('touch-controls');
+        if (touch) touch.classList.toggle('hidden', w >= 640 || this.paused);
+      }
+
+      checkSavedGameBadge() {
+        if (localStorage.getItem('sleeparallelism_save_v1')) {
+          document.getElementById('btn-continue').classList.remove('hidden');
+        }
+      }
+
+      startNewGame() {
+        const inputVal = document.getElementById('player-name-input').value.trim();
+        this.player.name = inputVal || 'Nigguh (Sleeper)';
+        this.player.classId = this.selectedClass;
+
+        if (this.selectedClass === 'vanguard') {
+          this.player.maxHp = 155; this.player.hp = 155; this.player.baseDef = 16;
+        } else if (this.selectedClass === 'weaver') {
+          this.player.baseAtk = 30; this.player.baseSpd = 9.2; this.player.maxSanity = 125; this.player.sanity = 125;
+        }
+
+        document.getElementById('title-overlay').classList.add('hidden');
+        ['hud-top', 'hud-side', 'hud-bottom'].forEach((id) => document.getElementById(id).classList.remove('hidden'));
+        this.paused = false;
+        this.resize();
+        this.toast('12:00 AM Sleeparallelism has begun! Seek Elixworfton or defeat nightmares.', 'teal');
+      }
+
+      loadSaveAndStart() {
+        try {
+          const raw = localStorage.getItem('sleeparallelism_save_v1');
+          if (!raw) return this.startNewGame();
+          const data = JSON.parse(raw);
+          Object.assign(this.player, data.player || {});
+          this.player.pos = new THREE.Vector3(
+            data.player?.pos?.x ?? 0,
+            data.player?.pos?.y ?? 0,
+            data.player?.pos?.z ?? 14
+          );
+          this.clockMinutes = data.clockMinutes ?? 0;
+          if (Array.isArray(data.quests)) this.quests = data.quests;
+          document.getElementById('title-overlay').classList.add('hidden');
+          ['hud-top', 'hud-side', 'hud-bottom'].forEach((id) => document.getElementById(id).classList.remove('hidden'));
+          this.paused = false;
+          this.resize();
+          this.toast('Save loaded! Continuing your dream.', 'amber');
+        } catch (_) {
+          this.startNewGame();
+        }
+      }
+
+      saveGame(notify = false) {
+        try {
+          const payload = {
+            clockMinutes: this.clockMinutes,
+            quests: this.quests,
+            player: {
+              ...this.player,
+              pos: { x: this.player.pos.x, y: this.player.pos.y, z: this.player.pos.z }
+            }
+          };
+          localStorage.setItem('sleeparallelism_save_v1', JSON.stringify(payload));
+          if (notify) this.toast('Game progress saved to localStorage.', 'emerald');
+        } catch (_) {}
+      }
+
+      getTotalStats() {
+        const p = this.player;
+        const wep = p.inventory.find((i) => i.id === p.equippedWeapon) || { atk: 0 };
+        const rel = p.inventory.find((i) => i.id === p.equippedRelic) || { def: 0 };
+        const atk = p.baseAtk + (wep.atk || 0) + p.skills.mastery * 6 + (p.level - 1) * 3;
+        const def = p.baseDef + (rel.def || 0) + p.skills.resolve * 4;
+        const spd = p.baseSpd + p.skills.valor * 0.6;
+        return { atk, def, spd };
+      }
+
+      switchCamera() {
+        this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
+        this.toast(`Camera: ${this.cameraMode === 'first' ? 'First-Person' : 'Third-Person'}`, 'teal');
+      }
+
+      toggleCombatMode() {
+        this.combatMode = this.combatMode === 'action' ? 'turn' : 'action';
+        document.getElementById('hud-mode-pill').textContent = this.combatMode === 'action' ? 'Action RPG' : 'Turn-Based';
+        this.toast(`Combat Mode: ${this.combatMode === 'action' ? 'Real-Time Action' : 'Turn-Based Dream Clash'}`, 'violet');
+      }
+
+      performDodge() {
+        if (this.player.stamina < 20 || this.dodgeTimer > 0) return;
+        this.player.stamina -= 20;
+        this.dodgeTimer = 0.35;
+        sfx.playTone(300, 0.14, 'sine', 0.06, 520);
+        this.toast('Lucid Dodge!', 'sky');
+      }
+
+      performAttack() {
+        if (this.attackTimer > 0) return;
+        this.attackTimer = 0.42;
+        sfx.slash();
+
+        const { atk } = this.getTotalStats();
+        const forward = new THREE.Vector3(Math.sin(this.player.yaw), 0, Math.cos(this.player.yaw));
+
+        for (const e of this.enemies) {
+          if (!e.alive) continue;
+          const dist = e.rig.hips.position.distanceTo(this.player.pos);
+          if (dist < (e.isBoss ? 7.5 : 5.2)) {
+            if (this.combatMode === 'turn' && !e.isBoss) {
+              this.openTurnBattle(e);
+              return;
+            }
+            const dmg = Math.max(8, Math.round(atk + (Math.random() * 8 - 3)));
+            this.damageEnemy(e, dmg);
+            break;
+          }
+        }
+      }
+
+      useJusticeSkill() {
+        if (this.justiceCooldown > 0) {
+          this.toast(`Sword of Justice recharging (${this.justiceCooldown.toFixed(1)}s)`, 'amber');
+          return;
+        }
+        const cdReduction = this.selectedClass === 'vanguard' ? 0.75 : 1;
+        this.justiceCooldown = (8 - this.player.skills.valor * 0.8) * cdReduction;
+        this.attackTimer = 0.65;
+        sfx.justice();
+
+        const allyQuest = this.quests.find((q) => q.id === 'ally');
+        if (allyQuest && !allyQuest.done) {
+          allyQuest.progress = 1;
+          allyQuest.done = true;
+          this.gainXp(60);
+        }
+
+        const { atk } = this.getTotalStats();
+        const dmg = Math.round(atk * 2.4 + 35);
+        let hitAny = false;
+        this.enemies.forEach((e) => {
+          if (!e.alive) return;
+          if (e.rig.hips.position.distanceTo(this.player.pos) < 14) {
+            this.damageEnemy(e, dmg);
+            hitAny = true;
+          }
+        });
+        this.toast(hitAny ? `Elixworfton's Sword of Justice struck for ${dmg}!` : 'Sword of Justice flashed across the coast!', 'amber');
+      }
+
+      damageEnemy(enemy, dmg) {
+        enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.attackAnim = 0.35;
+        sfx.hit();
+        this.spawnBurst(enemy.rig.hips.position, enemy.isBoss ? 0xfbbf24 : 0xf43f5e);
+        if (enemy.hp <= 0) {
+          enemy.alive = false;
+          enemy.rig.hips.visible = false;
+          this.toast(`Vanquished ${enemy.name}! +${enemy.xp} XP`, 'emerald');
+          this.gainXp(enemy.xp);
+          this.clockMinutes = Math.min(570, this.clockMinutes + (enemy.isBoss ? 210 : 75));
+
+          if (!enemy.isBoss) {
+            const mainQ = this.quests.find((q) => q.id === 'main');
+            if (mainQ) {
+              mainQ.progress = Math.min(mainQ.target, mainQ.progress + 1);
+              if (mainQ.progress >= mainQ.target) mainQ.done = true;
+            }
+          } else {
+            this.clockMinutes = 570; // 9:30 AM Awakening!
+            this.toast('VICTORY! The Curse of 12:00 AM is broken. You awaken safely at 9:30 AM!', 'amber');
+            this.saveGame(false);
+          }
+        }
+      }
+
+      openTurnBattle(enemy) {
+        this.turnBattle = { enemy, playerHp: this.player.hp, guarding: false };
+        this.paused = true;
+        document.getElementById('tb-enemy-name').textContent = enemy.name;
+        document.getElementById('tb-log').innerHTML = `<div>Elixworfton stands beside ${this.player.name} against ${enemy.name}!</div>`;
+        this.updateTurnBattleUI();
+        document.getElementById('turn-battle-modal').classList.remove('hidden');
+      }
+
+      updateTurnBattleUI() {
+        if (!this.turnBattle) return;
+        document.getElementById('tb-player-hp').textContent = `HP: ${Math.round(this.player.hp)}/${this.player.maxHp}`;
+        document.getElementById('tb-enemy-hp').textContent = `HP: ${Math.round(this.turnBattle.enemy.hp)}/${this.turnBattle.enemy.maxHp}`;
+      }
+
+      tbLog(msg) {
+        const el = document.getElementById('tb-log');
+        const div = document.createElement('div');
+        div.textContent = msg;
+        el.appendChild(div);
+        el.scrollTop = el.scrollHeight;
+      }
+
+      tbAction(act) {
+        const tb = this.turnBattle;
+        if (!tb) return;
+        const { atk } = this.getTotalStats();
+        tb.guarding = false;
+
+        if (act === 'strike') {
+          const dmg = Math.round(atk * 1.15);
+          tb.enemy.hp = Math.max(0, tb.enemy.hp - dmg);
+          sfx.slash();
+          this.tbLog(`Bookmark Strike hits ${tb.enemy.name} for ${dmg} DMG.`);
+        } else if (act === 'justice') {
+          const dmg = Math.round(atk * 2.1);
+          tb.enemy.hp = Math.max(0, tb.enemy.hp - dmg);
+          sfx.justice();
+          this.tbLog(`Elixworfton's Sword of Justice deals ${dmg} RADIANT DMG!`);
+        } else if (act === 'guard') {
+          tb.guarding = true;
+          this.player.sanity = Math.min(this.player.maxSanity, this.player.sanity + 15);
+          this.tbLog('Lucid Guard raised! Incoming damage halved & Sanity +15.');
+        } else if (act === 'milk') {
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 45);
+          this.tbLog('Drank Warm Milk (+45 HP).');
+        }
+
+        if (tb.enemy.hp <= 0) {
+          this.damageEnemy(tb.enemy, 1);
+          this.closeTurnBattle();
+          return;
+        }
+
+        const eDmg = Math.max(5, Math.round((tb.enemy.atk - this.getTotalStats().def * 0.4) * (tb.guarding ? 0.5 : 1)));
+        this.player.hp = Math.max(10, this.player.hp - eDmg);
+        sfx.hit();
+        this.tbLog(`${tb.enemy.name} retaliates for ${eDmg} DMG.`);
+        this.updateTurnBattleUI();
+      }
+
+      fleeTurnBattle() {
+        this.closeTurnBattle();
+        this.toast('Retreated from Dream Clash.', 'amber');
+      }
+
+      closeTurnBattle() {
+        this.turnBattle = null;
+        this.paused = false;
+        document.getElementById('turn-battle-modal').classList.add('hidden');
+      }
+
+      gainXp(amount) {
+        this.player.xp += amount;
+        while (this.player.xp >= this.player.xpNext) {
+          this.player.xp -= this.player.xpNext;
+          this.player.level += 1;
+          this.player.xpNext = Math.round(this.player.xpNext * 1.35);
+          this.player.skillPoints += 1;
+          this.player.maxHp += 18;
+          this.player.hp = this.player.maxHp;
+          this.toast(`Level Up! Now Lv.${this.player.level} (+1 Skill Point)`, 'amber');
+        }
+      }
+
+      interact() {
+        // Check lanterns
+        for (const l of this.lanterns) {
+          if (!l.collected && l.group.position.distanceTo(this.player.pos) < 4.5) {
+            l.collected = true;
+            l.orb.material.emissive.setHex(0x2dd4bf);
+            sfx.pickup();
+            this.player.sanity = Math.min(this.player.maxSanity, this.player.sanity + 25);
+            this.gainXp(35);
+            const q = this.quests.find((x) => x.id === 'lanterns');
+            if (q) {
+              q.progress = Math.min(q.target, q.progress + 1);
+              if (q.progress >= q.target) q.done = true;
+            }
+            this.toast(`Lit Dawn Lantern ${l.id + 1}/3! +25 Sanity`, 'teal');
+            return;
+          }
+        }
+
+        // Check NPCs
+        for (const npc of this.npcs) {
+          if (npc.rig.hips.position.distanceTo(this.player.pos) < 5.2) {
+            openDialogue(npc.name, npc.dialogue);
+            return;
+          }
+        }
+      }
+
+      spawnBurst(origin, colorHex) {
+        const geo = new THREE.OctahedronGeometry(0.22, 0);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        for (let i = 0; i < 8; i++) {
+          const m = new THREE.Mesh(geo, mat);
+          m.position.copy(origin).add(new THREE.Vector3(0, 1.4, 0));
+          const vel = new THREE.Vector3((Math.random() - 0.5) * 7, Math.random() * 6 + 2, (Math.random() - 0.5) * 7);
+          this.scene.add(m);
+          this.particles.push({ mesh: m, vel, life: 0.55 });
+        }
+      }
+
+      toast(msg, color = 'teal') {
+        const box = document.getElementById('toast-container');
+        const div = document.createElement('div');
+        const borderMap = {
+          teal: 'border-teal-400/60 text-teal-200',
+          amber: 'border-amber-400/60 text-amber-200',
+          emerald: 'border-emerald-400/60 text-emerald-200',
+          sky: 'border-sky-400/60 text-sky-200',
+          violet: 'border-violet-400/60 text-violet-200'
+        };
+        div.className = `toast-enter glass-panel rounded-xl px-3.5 py-2 text-xs font-bold border ${borderMap[color] || borderMap.teal}`;
+        div.textContent = msg;
+        box.appendChild(div);
+        setTimeout(() => div.remove(), 3400);
+      }
+
+      updateSimulation(dt) {
+        this.time += dt;
+        if (this.attackTimer > 0) this.attackTimer = Math.max(0, this.attackTimer - dt);
+        if (this.dodgeTimer > 0) this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
+        if (this.justiceCooldown > 0) this.justiceCooldown = Math.max(0, this.justiceCooldown - dt);
+
+        // Passive dream clock progression (12:00 AM -> 9:30 AM)
+        this.clockMinutes = Math.min(570, this.clockMinutes + dt * 1.4);
+
+        // Sanity drain near midnight (mitigated by 6-Hour Anchor Charm)
+        const hasCharm = this.player.equippedRelic === 'clock_charm';
+        const sanityDrain = (hasCharm ? 0.25 : 0.65) * dt;
+        this.player.sanity = Math.max(0, this.player.sanity - sanityDrain);
+        if (this.player.sanity <= 0) {
+          this.player.hp = Math.max(10, this.player.hp - 6 * dt);
+        }
+
+        // Dynamic sky/fog/lighting shift from 12:00 AM midnight to 9:30 AM dawn
+        const dawnT = Math.max(0, Math.min(1, (this.clockMinutes - 360) / 210));
+        const midnightCol = new THREE.Color(0x050d1a);
+        const dawnCol = new THREE.Color(0x1e3a5f);
+        this.scene.background.copy(midnightCol).lerp(dawnCol, dawnT);
+        if (this.scene.fog) this.scene.fog.color.copy(midnightCol).lerp(dawnCol, dawnT);
+        this.dirLight.intensity = 1.35 + dawnT * 0.65;
+        if (this.oceanMat) this.oceanMat.emissiveIntensity = 0.45 - dawnT * 0.25;
+
+        // Player Movement (Right-handed Three.js basis vectors)
+        const { spd } = this.getTotalStats();
+        const camYaw = this.orbit.yaw;
+
+        // In first-person, ArrowLeft / ArrowRight also rotate yaw smoothly
+        if (this.cameraMode === 'first') {
+          if (this.keys['ArrowLeft']) this.orbit.yaw += 2.1 * dt;
+          if (this.keys['ArrowRight']) this.orbit.yaw -= 2.1 * dt;
+        }
+
+        // Forward = (-sin(yaw), 0, -cos(yaw)), Right = (cos(yaw), 0, -sin(yaw))
+        const forwardX = -Math.sin(camYaw);
+        const forwardZ = -Math.cos(camYaw);
+        const rightX = Math.cos(camYaw);
+        const rightZ = -Math.sin(camYaw);
+
+        let forwardInput = 0;
+        let rightInput = 0;
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) forwardInput += 1;
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) forwardInput -= 1;
+
+        if (this.cameraMode === 'first') {
+          if (this.keys['KeyA']) rightInput -= 1;
+          if (this.keys['KeyD']) rightInput += 1;
+        } else {
+          if (this.keys['KeyA'] || this.keys['ArrowLeft']) rightInput -= 1;
+          if (this.keys['KeyD'] || this.keys['ArrowRight']) rightInput += 1;
+        }
+
+        let moveX = forwardX * forwardInput + rightX * rightInput;
+        let moveZ = forwardZ * forwardInput + rightZ * rightInput;
+        const moving = Math.hypot(moveX, moveZ) > 0.001;
+
+        if (moving) {
+          const len = Math.hypot(moveX, moveZ);
+          moveX /= len;
+          moveZ /= len;
+          const sprint = (this.keys['ShiftLeft'] || this.keys['ShiftRight']) && this.player.stamina > 5 ? 1.45 : 1;
+          if (sprint > 1) this.player.stamina = Math.max(0, this.player.stamina - dt * 22);
+          const dodgeBoost = this.dodgeTimer > 0 ? 2.2 : 1;
+
+          this.player.pos.x = Math.max(-44, Math.min(44, this.player.pos.x + moveX * spd * sprint * dodgeBoost * dt));
+          this.player.pos.z = Math.max(-44, Math.min(44, this.player.pos.z + moveZ * spd * sprint * dodgeBoost * dt));
+          this.player.yaw = Math.atan2(moveX, moveZ);
+
+          this.stepAccum += dt * spd * sprint;
+          if (this.stepAccum > 3.2) {
+            this.stepAccum = 0;
+            const r = Math.hypot(this.player.pos.x, this.player.pos.z);
+            sfx.footstep(r > 40 ? 'water' : r > 28 ? 'cliff' : 'stone');
+          }
+        } else {
+          this.player.stamina = Math.min(this.player.maxStamina, this.player.stamina + dt * 16);
+        }
+
+        // Ground Raycast / Height
+        const groundY = this.terrainHeight(this.player.pos.x, this.player.pos.z);
+        this.player.vy -= 22 * dt;
+        this.player.pos.y += this.player.vy * dt;
+        if (this.player.pos.y <= groundY) {
+          this.player.pos.y = groundY;
+          this.player.vy = 0;
+          this.player.grounded = true;
+        }
+
+        this.playerRig.hips.position.copy(this.player.pos);
+        this.playerRig.hips.rotation.y = this.player.yaw;
+        this.playerRig.hips.visible = this.cameraMode === 'third';
+        animateRig(this.playerRig, this.time, moving ? 1 : 0.15, this.attackTimer > 0 ? 1 - this.attackTimer / 0.42 : 0, false);
+
+        // NPC idle animations
+        this.npcs.forEach((npc, i) => {
+          animateRig(npc.rig, this.time + i * 1.7, 0.05, 0, false);
+        });
+
+        // Enemy AI & Animations
+        let bossNear = false;
+        this.enemies.forEach((e, idx) => {
+          if (!e.alive) return;
+          const dist = e.rig.hips.position.distanceTo(this.player.pos);
+          if (e.isBoss && dist < 46) {
+            bossNear = true;
+            document.getElementById('hud-boss-hp-text').textContent = `${Math.round(e.hp)}/${e.maxHp}`;
+            document.getElementById('hud-boss-hp-bar').style.width = `${(e.hp / e.maxHp) * 100}%`;
+          }
+
+          if (dist < 26 && dist > 3.2) {
+            const dir = new THREE.Vector3().subVectors(this.player.pos, e.rig.hips.position).setY(0).normalize();
+            e.rig.hips.position.addScaledVector(dir, (e.isBoss ? 2.8 : 3.6) * dt);
+            e.rig.hips.rotation.y = Math.atan2(dir.x, dir.z);
+            const gy = this.terrainHeight(e.rig.hips.position.x, e.rig.hips.position.z) + (e.kind === 'air' ? 3.2 + Math.sin(this.time * 2.5 + idx) * 0.6 : 0);
+            e.rig.hips.position.y = gy;
+            animateRig(e.rig, this.time + idx, 0.7, e.attackAnim, true);
+          } else {
+            animateRig(e.rig, this.time + idx, 0.1, e.attackAnim, true);
+          }
+
+          if (e.attackAnim > 0) e.attackAnim = Math.max(0, e.attackAnim - dt);
+
+          e.attackCooldown -= dt;
+          if (dist < (e.isBoss ? 6.5 : 4.2) && e.attackCooldown <= 0 && this.dodgeTimer <= 0) {
+            e.attackCooldown = e.isBoss ? 1.7 : 2.3;
+            const dmg = Math.max(4, Math.round(e.atk - this.getTotalStats().def * 0.35));
+            this.player.hp = Math.max(12, this.player.hp - dmg);
+            this.player.sanity = Math.max(5, this.player.sanity - 3.5);
+            sfx.hit();
+          }
+        });
+        document.getElementById('hud-boss-box').classList.toggle('hidden', !bossNear);
+
+        // Lanterns bob
+        this.lanterns.forEach((l, i) => {
+          l.orb.rotation.y += dt * 1.4;
+          l.orb.position.y = 3.5 + Math.sin(this.time * 2.4 + i) * 0.2;
+        });
+
+        // Particles
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.life -= dt;
+          p.vel.y -= 14 * dt;
+          p.mesh.position.addScaledVector(p.vel, dt);
+          if (p.life <= 0) {
+            this.scene.remove(p.mesh);
+            this.particles.splice(i, 1);
+          }
+        }
+
+        // Interaction prompt
+        let promptText = '';
+        for (const l of this.lanterns) {
+          if (!l.collected && l.group.position.distanceTo(this.player.pos) < 4.5) promptText = 'Light Dawn Lantern';
+        }
+        for (const npc of this.npcs) {
+          if (npc.rig.hips.position.distanceTo(this.player.pos) < 5.2) promptText = `Talk to ${npc.name}`;
+        }
+        const promptEl = document.getElementById('interact-prompt');
+        if (promptText) {
+          promptEl.innerHTML = `Press <span class="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300">E</span> — ${promptText}`;
+          promptEl.classList.remove('hidden');
+        } else {
+          promptEl.classList.add('hidden');
+        }
+
+        // Camera positioning
+        if (this.cameraMode === 'first') {
+          this.camera.position.set(this.player.pos.x, this.player.pos.y + 1.85, this.player.pos.z);
+          const fwdX = -Math.sin(this.orbit.yaw) * Math.cos(this.orbit.pitch);
+          const fwdY = Math.sin(this.orbit.pitch);
+          const fwdZ = -Math.cos(this.orbit.yaw) * Math.cos(this.orbit.pitch);
+          this.camera.lookAt(
+            this.player.pos.x + fwdX * 12,
+            this.player.pos.y + 1.85 + fwdY * 12,
+            this.player.pos.z + fwdZ * 12
+          );
+        } else {
+          const dist = this.orbit.distance;
+          const cx = this.player.pos.x + Math.sin(this.orbit.yaw) * Math.cos(this.orbit.pitch) * dist;
+          const cy = this.player.pos.y + 2.2 + Math.sin(this.orbit.pitch) * dist;
+          const cz = this.player.pos.z + Math.cos(this.orbit.yaw) * Math.cos(this.orbit.pitch) * dist;
+          this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.16);
+          this.camera.lookAt(this.player.pos.x, this.player.pos.y + 1.5, this.player.pos.z);
+        }
+
+        this.updateHUD();
+        this.drawMinimap();
+      }
+
+      updateHUD() {
+        const p = this.player;
+        const classNames = { scholar: 'Sleeper Scholar', vanguard: 'Camelot Vanguard', weaver: 'Lucid Weaver' };
+        document.getElementById('hud-class-badge').textContent = classNames[p.classId] || 'Sleeper Scholar';
+        document.getElementById('hud-name').textContent = p.name;
+        document.getElementById('hud-level').textContent = `Lv.${p.level}`;
+        document.getElementById('hud-hp-text').textContent = `${Math.round(p.hp)} / ${p.maxHp}`;
+        document.getElementById('hud-hp-bar').style.width = `${(p.hp / p.maxHp) * 100}%`;
+        document.getElementById('hud-sanity-text').textContent = `${Math.round(p.sanity)} / ${p.maxSanity}`;
+        document.getElementById('hud-sanity-bar').style.width = `${(p.sanity / p.maxSanity) * 100}%`;
+        document.getElementById('hud-stam-text').textContent = `${Math.round(p.stamina)}`;
+        document.getElementById('hud-stam-bar').style.width = `${(p.stamina / p.maxStamina) * 100}%`;
+        document.getElementById('hud-xp-text').textContent = `${p.xp}/${p.xpNext}`;
+        document.getElementById('hud-xp-bar').style.width = `${(p.xp / p.xpNext) * 100}%`;
+
+        // Clock 12:00 AM -> 9:30 AM
+        const totalMin = Math.floor(this.clockMinutes);
+        const h24 = Math.floor(totalMin / 60);
+        const mins = totalMin % 60;
+        const displayH = h24 === 0 ? 12 : h24;
+        const period = h24 === 0 ? 'AM' : 'AM';
+        document.getElementById('hud-clock').textContent = `${displayH}:${String(mins).padStart(2, '0')} ${period}`;
+
+        const mainQ = this.quests[0];
+        document.getElementById('tracker-main-title').textContent = mainQ.title;
+        document.getElementById('tracker-main-sub').textContent = mainQ.done
+          ? 'Defeat the Curse of 12:00 AM Boss!'
+          : `Defeat Sea, Land & Air Horrors (${mainQ.progress}/${mainQ.target})`;
+      }
+
+      drawMinimap() {
+        const c = document.getElementById('minimap-canvas');
+        if (!c) return;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+        const scale = c.width / 100;
+        const toMap = (v) => (v + 50) * scale;
+
+        // Ocean ring
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)';
+        ctx.beginPath();
+        ctx.arc(c.width / 2, c.height / 2, 42 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // NPCs
+        ctx.fillStyle = '#fbbf24';
+        this.npcs.forEach((n) => {
+          ctx.fillRect(toMap(n.rig.hips.position.x) - 2.5, toMap(n.rig.hips.position.z) - 2.5, 5, 5);
+        });
+
+        // Enemies
+        this.enemies.forEach((e) => {
+          if (!e.alive) return;
+          ctx.fillStyle = e.isBoss ? '#f43f5e' : '#a78bfa';
+          ctx.beginPath();
+          ctx.arc(toMap(e.rig.hips.position.x), toMap(e.rig.hips.position.z), e.isBoss ? 4.5 : 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Player
+        ctx.fillStyle = '#2dd4bf';
+        ctx.beginPath();
+        ctx.arc(toMap(this.player.pos.x), toMap(this.player.pos.z), 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      renderModalTab(tab) {
+        this.activeModal = tab;
+        document.querySelectorAll('.modal-tab').forEach((b) => {
+          const active = b.dataset.tab === tab;
+          b.className = `modal-tab px-3 py-1.5 rounded-lg text-xs font-bold ${active ? 'bg-teal-500/25 text-teal-200 border border-teal-400/40' : 'bg-slate-800 text-slate-300'}`;
+        });
+
+        const body = document.getElementById('modal-body');
+        const stats = this.getTotalStats();
+
+        if (tab === 'inventory') {
+          body.innerHTML = `
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+              <div class="rounded-xl bg-slate-900 p-3 border border-white/10"><div class="text-[10px] text-slate-400">ATK</div><div class="text-lg font-black text-teal-300">${stats.atk}</div></div>
+              <div class="rounded-xl bg-slate-900 p-3 border border-white/10"><div class="text-[10px] text-slate-400">DEF</div><div class="text-lg font-black text-amber-300">${stats.def}</div></div>
+              <div class="rounded-xl bg-slate-900 p-3 border border-white/10"><div class="text-[10px] text-slate-400">SPD</div><div class="text-lg font-black text-sky-300">${stats.spd.toFixed(1)}</div></div>
+              <div class="rounded-xl bg-slate-900 p-3 border border-white/10"><div class="text-[10px] text-slate-400">Skill Pts</div><div class="text-lg font-black text-violet-300">${this.player.skillPoints}</div></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              ${this.player.inventory.map((item) => {
+                const equipped = item.id === this.player.equippedWeapon || item.id === this.player.equippedRelic;
+                return `
+                  <div class="rounded-xl bg-slate-900/90 p-3.5 border ${equipped ? 'border-teal-400' : 'border-white/10'} flex items-center justify-between gap-3">
+                    <div>
+                      <div class="font-bold text-white text-sm">${item.name} ${item.qty ? `<span class="text-xs text-amber-300">x${item.qty}</span>` : ''}</div>
+                      <div class="text-xs text-slate-400 mt-0.5">${item.desc}</div>
+                    </div>
+                    ${item.type === 'consumable'
+                      ? `<button onclick="game.useConsumable('${item.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-xs font-bold text-emerald-200 shrink-0">Use</button>`
+                      : `<button onclick="game.equipItem('${item.id}')" class="px-3 py-1.5 rounded-lg bg-teal-500/20 hover:bg-teal-500/35 border border-teal-400/40 text-xs font-bold text-teal-200 shrink-0">${equipped ? 'Equipped' : 'Equip'}</button>`
+                    }
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        } else if (tab === 'skills') {
+          const branches = [
+            { key: 'resolve', name: 'Lucid Resolve', desc: '+4 DEF & calmer neurons against 12:00 AM curses.' },
+            { key: 'valor', name: 'Camelot Valor', desc: '+0.6 SPD & faster Sword of Justice cooldown.' },
+            { key: 'mastery', name: 'Dawn Mastery', desc: '+6 ATK & stronger Bookmark / Justice strikes.' }
+          ];
+          body.innerHTML = `
+            <div class="mb-3 text-sm font-bold text-violet-300">Available Skill Points: ${this.player.skillPoints}</div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              ${branches.map((b) => `
+                <div class="rounded-2xl bg-slate-900 p-4 border border-violet-400/30 flex flex-col justify-between">
+                  <div>
+                    <div class="font-extrabold text-white">${b.name}</div>
+                    <div class="text-xs text-slate-300 mt-1">${b.desc}</div>
+                    <div class="text-xs text-teal-300 font-bold mt-2">Rank: ${this.player.skills[b.key]}</div>
+                  </div>
+                  <button onclick="game.upgradeSkill('${b.key}')" ${this.player.skillPoints <= 0 ? 'disabled' : ''} class="mt-4 py-2 rounded-xl bg-violet-500/25 hover:bg-violet-500/40 disabled:opacity-40 border border-violet-400/50 text-xs font-bold text-violet-100">Upgrade (+1)</button>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        } else if (tab === 'quests') {
+          body.innerHTML = `<div class="space-y-3">${this.quests.map((q) => `
+            <div class="rounded-2xl bg-slate-900 p-4 border ${q.done ? 'border-emerald-400/50' : 'border-amber-400/30'}">
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-white">${q.title}</span>
+                <span class="text-xs font-bold ${q.done ? 'text-emerald-300' : 'text-amber-300'}">${q.done ? 'COMPLETED' : `${q.progress}/${q.target}`}</span>
+              </div>
+              <p class="text-xs text-slate-300 mt-1">${q.desc}</p>
+            </div>
+          `).join('')}</div>`;
+        } else if (tab === 'rig') {
+          body.innerHTML = `
+            <p class="text-xs text-slate-300 mb-3">All 3D characters (Nigguh, Elixworfton, and Sleeparallelism Monsters) use this modular anatomical rig hierarchy:</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${RIG_SECTIONS.map((s) => `
+                <div class="rounded-xl bg-slate-900/90 p-3.5 border border-cyan-400/30">
+                  <div class="font-extrabold text-cyan-300 text-sm">${s.title}</div>
+                  <div class="text-[11px] text-amber-300/90 font-mono mt-0.5">${s.tag}</div>
+                  <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">${s.desc}</p>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        } else if (tab === 'story') {
+          body.innerHTML = `<div class="space-y-3">${STORY_CHAPTERS.map((c) => `
+            <div class="rounded-2xl bg-slate-900 p-4 border border-teal-400/30">
+              <div class="font-extrabold text-teal-300">${c.heading}</div>
+              <p class="text-xs sm:text-sm text-slate-200 mt-1.5 leading-relaxed">${c.body}</p>
+            </div>
+          `).join('')}</div>`;
+        }
+      }
+
+      equipItem(id) {
+        const item = this.player.inventory.find((i) => i.id === id);
+        if (!item) return;
+        if (item.type === 'weapon') {
+          this.player.equippedWeapon = id;
+          if (this.playerRig.weapon) {
+            this.playerRig.weapon.material.color.setHex(id === 'justice_blade' ? 0xfbbf24 : 0x38bdf8);
+          }
+        } else if (item.type === 'relic') {
+          this.player.equippedRelic = id;
+        }
+        sfx.pickup();
+        this.renderModalTab('inventory');
+      }
+
+      useConsumable(id) {
+        const item = this.player.inventory.find((i) => i.id === id);
+        if (!item || (item.qty || 0) <= 0) return;
+        item.qty -= 1;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + (item.heal || 0));
+        this.player.sanity = Math.min(this.player.maxSanity, this.player.sanity + (item.sanity || 0));
+        sfx.pickup();
+        this.renderModalTab('inventory');
+      }
+
+      upgradeSkill(key) {
+        if (this.player.skillPoints <= 0) return;
+        this.player.skillPoints -= 1;
+        this.player.skills[key] += 1;
+        sfx.pickup();
+        this.renderModalTab('skills');
+      }
+
+      animate() {
+        requestAnimationFrame(() => this.animate());
+        if (!this.paused && this.renderer) {
+          this.updateSimulation(0.016);
+        }
+        if (this.renderer && this.scene && this.camera) {
+          this.renderer.render(this.scene, this.camera);
+        }
+      }
+    }
+
+    function toggleModal(tab) {
+      if (!window.game) return;
+      game.paused = true;
+      document.getElementById('menu-modal').classList.remove('hidden');
+      game.renderModalTab(tab || game.activeModal);
+    }
+
+    function closeModal() {
+      document.getElementById('menu-modal').classList.add('hidden');
+      if (window.game && !game.turnBattle && document.getElementById('title-overlay').classList.contains('hidden')) {
+        game.paused = false;
+      }
+    }
+
+    function openDialogue(speaker, text) {
+      document.getElementById('dlg-speaker').textContent = speaker;
+      document.getElementById('dlg-text').textContent = text;
+      document.getElementById('dialogue-modal').classList.remove('hidden');
+    }
+
+    function closeDialogue() {
+      document.getElementById('dialogue-modal').classList.add('hidden');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      window.game = new SleeparallelismGame();
+    });
+  </script>
+</body>
+</html>
